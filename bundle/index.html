@@ -97,6 +97,44 @@
     .error { color: #b42335 !important; }
     footer { color: #8792a5; font-size: 11px; text-align: center; padding: 24px 0 8px; }
 
+
+    /* Section navigation: new work, saved history and About are separate views */
+    [hidden] { display: none !important; }
+    .app-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 18px; padding: 5px; background: #eceffa; border-radius: 14px; width: fit-content; max-width: 100%; }
+    .app-tab {
+      border: 0; background: transparent; color: #4d5a71; cursor: pointer; font: inherit;
+      font-weight: 700; font-size: 13px; padding: 10px 16px; border-radius: 10px;
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    .app-tab:hover { background: #f5f7fc; }
+    .app-tab.on { background: #fff; color: var(--accent); box-shadow: 0 2px 8px rgba(30, 48, 85, .1); }
+    .app-tab .count {
+      min-width: 20px; padding: 1px 7px; border-radius: 999px; font-size: 11px; text-align: center;
+      background: #dfe3f6; color: #4d5a71;
+    }
+    .app-tab.on .count { background: var(--accent); color: #fff; }
+    .app-tab.pulse { animation: tabPulse 1.4s ease; }
+    @keyframes tabPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(91, 92, 226, 0); } 30% { box-shadow: 0 0 0 5px rgba(91, 92, 226, .28); } }
+    .search {
+      width: 100%; margin: 14px 0 6px; padding: 11px 14px; border: 1px solid #dbe2ee;
+      border-radius: 10px; background: #fbfcff; color: var(--ink); font: inherit; outline: none;
+    }
+    .search:focus { border-color: #8585ef; box-shadow: 0 0 0 3px #eeeeff; }
+    .status-line { min-height: 18px; margin: 0 0 10px; }
+    .status-line.error { color: #b42335; }
+    .detail-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; }
+    .saved-item { margin: 12px 0; }
+    .saved-item .snippet { color: var(--muted); font-size: 12.5px; line-height: 1.6; margin-top: 6px; }
+    .about h3 { font-size: 14px; margin: 22px 0 8px; }
+    .about p, .about li { line-height: 1.7; }
+    .about-lead { font-size: 15px; max-width: 720px; margin: 4px 0 0; }
+    .about-steps { padding-left: 20px; margin: 0; }
+    .about-steps li { margin: 8px 0; }
+    .about-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; }
+    .about-card { border: 1px solid var(--line); border-radius: 14px; padding: 4px 18px 14px; background: #fbfcff; }
+    .about-card ul { padding-left: 18px; margin: 0; }
+    .about-card li { margin: 6px 0; }
+    @media (max-width: 760px) { .about-grid { grid-template-columns: 1fr; } }
     /* Review workspace: findings on the left, linked source document on the right */
     .review-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 18px; align-items: start; }
     .review-grid.no-source { grid-template-columns: minmax(0, 1fr); }
@@ -193,41 +231,114 @@
       <p>Turn complex agreements into clear summaries, identify clauses that may deserve attention, and prepare better questions before you sign.</p>
     </section>
 
-    <section class="workspace">
-      <div class="section-title">Analyze a document</div>
-      <div class="helper">Paste text or upload a file. DocuMind AI detects the document type automatically: contracts get a risk analysis, and any other text gets a general summary.</div>
-      <div class="upload-panel" style="margin: 16px 0; padding: 16px; border: 1px dashed #9ca3af; border-radius: 12px;">
-        <label for="uploadInput" style="display:block; font-weight:600; margin-bottom:8px;">Upload a document</label>
-        <input id="uploadInput" type="file" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" style="display:block; max-width:100%; margin-bottom:8px;" />
-        <div style="font-size:13px; opacity:.8;">Supported formats: PDF, Word (.docx), and TXT &middot; Maximum file size: 15 MB</div>
-        <div id="uploadName" style="font-size:13px; margin-top:8px;"></div>
-      </div>
-      <textarea id="documentText" aria-label="Document text" placeholder="Paste your agreement or contract text here..."></textarea>
-      <div class="actions">
-        <span id="status" role="status">Ready when you are.</span>
-        <div>
-          <button class="btn secondary" id="clearBtn" type="button">Clear</button>
-          <button class="btn primary" id="analyzeBtn" type="button">&#10022; Analyze document</button>
+    <nav class="app-tabs" role="tablist" aria-label="DocuMind AI sections">
+      <button type="button" id="tab-new" class="app-tab on" role="tab" aria-selected="true" aria-controls="view-new" data-tab="new">New analysis</button>
+      <button type="button" id="tab-saved" class="app-tab" role="tab" aria-selected="false" aria-controls="view-saved" data-tab="saved">Saved reports <span class="count" id="savedCount">0</span></button>
+      <button type="button" id="tab-about" class="app-tab" role="tab" aria-selected="false" aria-controls="view-about" data-tab="about">About</button>
+    </nav>
+
+    <div id="view-new" role="tabpanel" aria-labelledby="tab-new">
+      <section class="workspace">
+        <div class="section-title">Analyze a document</div>
+        <div class="helper">Paste text or upload a file. DocuMind AI detects the document type automatically: contracts get a risk analysis, and any other text gets a general summary.</div>
+        <div class="upload-panel" style="margin: 16px 0; padding: 16px; border: 1px dashed #9ca3af; border-radius: 12px;">
+          <label for="uploadInput" style="display:block; font-weight:600; margin-bottom:8px;">Upload a document</label>
+          <input id="uploadInput" type="file" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" style="display:block; max-width:100%; margin-bottom:8px;" />
+          <div style="font-size:13px; opacity:.8;">Supported formats: PDF, Word (.docx), and TXT &middot; Maximum file size: 15 MB</div>
+          <div id="uploadName" style="font-size:13px; margin-top:8px;"></div>
         </div>
-      </div>
-      <div class="note">For informational support only, not legal advice. Avoid pasting confidential or personally identifying information unless you are comfortable sharing it with the AI service.</div>
-    </section>
+        <textarea id="documentText" aria-label="Document text" placeholder="Paste your agreement or contract text here..."></textarea>
+        <div class="actions">
+          <span id="status" role="status">Ready when you are.</span>
+          <div>
+            <button class="btn secondary" id="clearBtn" type="button">Clear</button>
+            <button class="btn primary" id="analyzeBtn" type="button">&#10022; Analyze document</button>
+          </div>
+        </div>
+        <div class="note">For informational support only, not legal advice. Avoid pasting confidential or personally identifying information unless you are comfortable sharing it with the AI service.</div>
+      </section>
 
-    <section id="results" aria-live="polite">
-      <div class="result-head">
-        <div class="eyebrow">Your analysis</div>
-        <h2 style="font-size:24px">Document insights</h2>
+      <div id="newResultsSlot">
+        <section id="results" aria-live="polite">
+          <div class="result-head">
+            <div class="eyebrow">Your analysis</div>
+            <h2 style="font-size:24px">Document insights</h2>
+          </div>
+          <div id="resultContent"></div>
+        </section>
       </div>
-      <div id="resultContent"></div>
-    </section>
+    </div>
 
-    <section id="savedReportsSection" class="workspace" style="margin-top:22px;">
-      <div class="section-title">Saved Reports</div>
-      <div class="helper">Your saved document reviews will appear here.</div>
-      <div id="savedReports" aria-live="polite">
-        <p class="note">No saved reports yet.</p>
+    <div id="view-saved" role="tabpanel" aria-labelledby="tab-saved" hidden>
+      <div id="savedList">
+        <section id="savedReportsSection" class="workspace">
+          <div class="section-title">Saved reports</div>
+          <div class="helper">Your earlier document reviews. Open one to see your decisions, comments and revisions, or delete it.</div>
+          <input id="savedSearch" class="search" type="search" placeholder="Search saved reports" aria-label="Search saved reports">
+          <p id="savedStatus" class="note" role="status"></p>
+          <div id="savedReports" aria-live="polite">
+            <p class="note">No saved reports yet. Analyze a document and choose Save report.</p>
+          </div>
+        </section>
       </div>
-    </section>
+      <div id="savedDetail" hidden>
+        <div class="detail-bar">
+          <button type="button" id="backToSaved" class="btn secondary">&larr; Back to saved reports</button>
+          <div>
+            <div class="eyebrow" style="margin:0 0 2px">Saved report</div>
+            <strong id="detailTitle"></strong> <span class="note" id="detailMeta"></span>
+          </div>
+        </div>
+        <p id="detailStatus" class="note status-line" role="status"></p>
+        <div id="savedResultsSlot"></div>
+      </div>
+    </div>
+
+    <div id="view-about" role="tabpanel" aria-labelledby="tab-about" hidden>
+      <section class="workspace about">
+        <div class="section-title">About DocuMind AI</div>
+        <p class="about-lead">DocuMind AI helps you understand contracts and other documents in plain language, so you can see what you are agreeing to before you sign or decide.</p>
+
+        <h3>How it works</h3>
+        <ol class="about-steps">
+          <li><strong>Add a document.</strong> Paste text or upload a PDF, Word (.docx) or TXT file up to 15 MB.</li>
+          <li><strong>Analyze.</strong> DocuMind AI detects the document type and tells you which kind of result you are getting.</li>
+          <li><strong>Review and decide.</strong> Check each finding, add your own notes, and export what you need.</li>
+        </ol>
+
+        <div class="about-grid">
+          <div class="about-card">
+            <h3>For contracts and agreements</h3>
+            <ul>
+              <li>Plain-language summary and key facts</li>
+              <li>Important clauses and obligations explained simply</li>
+              <li>Risks rated High, Medium or Low, each with a next step</li>
+              <li>The original text beside the analysis, with the exact clause highlighted</li>
+              <li>Accept, Ignore or Flag each finding and add your own comments</li>
+              <li>Safer replacement wording, a revised document (PDF or Word) and a comparison report</li>
+              <li>Questions to ask a lawyer</li>
+            </ul>
+          </div>
+          <div class="about-card">
+            <h3>For any other text</h3>
+            <ul>
+              <li>A clear general summary</li>
+              <li>Key facts and main points, with quotations as evidence</li>
+              <li>Questions to consider and suggested next steps</li>
+              <li>No legal review is forced onto text that is not a contract</li>
+            </ul>
+          </div>
+        </div>
+
+        <h3>Your reports</h3>
+        <p>Save any review and find it later under <strong>Saved reports</strong>, kept separate from your new analysis. Reopen it with your decisions and comments, export it as a PDF, or delete it at any time.</p>
+
+        <h3>Privacy and limits</h3>
+        <p>Your document text is sent to the Anna AI service to produce the analysis. Please avoid submitting confidential or personal information you are not comfortable sharing. DocuMind AI is for informational support only and is not legal advice. AI can make mistakes, so check important details against the original and consult a qualified professional before making legal or financial decisions.</p>
+
+        <button type="button" class="btn primary" data-goto-tab="new" style="margin-top:6px">Start a new analysis</button>
+      </section>
+    </div>
     <footer>DocuMind AI &middot; AI-assisted document understanding &middot; Always verify important decisions with a qualified professional.</footer>
   </main>
   <script src="./vendor/mammoth/mammoth.browser.min.js"></script>

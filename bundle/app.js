@@ -1391,6 +1391,108 @@ function initReviewInteractions() {
 }
 // ==== REVIEW UI END ====
 
+// ==== APP NAVIGATION START ====
+// Three separate views: New analysis (current work), Saved reports (history) and About.
+let activeTab = "new";
+let newSession = null;  // latest new analysis: { data, fingerprint }
+let savedView = null;   // saved report being viewed: { id, title, savedAt, data, fingerprint }
+
+function showResultsFor(kind) {
+  const results = $("results");
+  const slot = $(kind === "new" ? "newResultsSlot" : "savedResultsSlot");
+  if (!results || !slot) return;
+  if (results.parentElement !== slot) slot.appendChild(results);
+
+  const session = kind === "new" ? newSession : savedView;
+  if (session && session.data) {
+    currentDocumentFingerprint = session.fingerprint || null;
+    renderAnalysis(session.data);
+  } else {
+    results.style.display = "none";
+    const content = $("resultContent");
+    if (content) content.innerHTML = "";
+    currentAnalysis = null;
+  }
+}
+
+function updateSavedLayout() {
+  const list = $("savedList");
+  const detail = $("savedDetail");
+  if (!list || !detail) return;
+  if (savedView) {
+    list.hidden = true;
+    detail.hidden = false;
+    const title = $("detailTitle");
+    const meta = $("detailMeta");
+    if (title) title.textContent = savedView.title || "Document review";
+    if (meta) meta.textContent = savedView.savedAt ? "Saved: " + savedView.savedAt : "";
+    showResultsFor("saved");
+  } else {
+    list.hidden = false;
+    detail.hidden = true;
+  }
+}
+
+function setTab(tab) {
+  if (!["new", "saved", "about"].includes(tab)) return;
+  const previous = activeTab;
+  activeTab = tab;
+  ["new", "saved", "about"].forEach((name) => {
+    const view = $("view-" + name);
+    const button = $("tab-" + name);
+    if (view) view.hidden = name !== tab;
+    if (button) {
+      button.classList.toggle("on", name === tab);
+      button.setAttribute("aria-selected", String(name === tab));
+    }
+  });
+  if (tab === "new") showResultsFor("new");
+  else if (tab === "saved") updateSavedLayout();
+  if (previous !== tab) window.scrollTo({ top: 0, behavior: "auto" });
+}
+
+function openSavedReport(report) {
+  savedView = {
+    id: String(report.id),
+    title: report.title,
+    savedAt: report.savedAt,
+    data: JSON.parse(JSON.stringify(report.data)),
+    fingerprint: report.documentFingerprint || null
+  };
+  setTab("saved");
+  updateSavedLayout();
+  window.scrollTo({ top: 0, behavior: "auto" });
+}
+
+function closeSavedReport() {
+  savedView = null;
+  updateSavedLayout();
+  window.scrollTo({ top: 0, behavior: "auto" });
+}
+
+function flashSavedTab() {
+  const tab = $("tab-saved");
+  if (!tab) return;
+  tab.classList.remove("pulse");
+  void tab.offsetWidth;
+  tab.classList.add("pulse");
+  setTimeout(() => tab.classList.remove("pulse"), 1600);
+}
+
+function initNavigation() {
+  document.querySelectorAll(".app-tab[data-tab]").forEach((button) => {
+    button.addEventListener("click", () => setTab(button.dataset.tab));
+  });
+  document.querySelectorAll("[data-goto-tab]").forEach((button) => {
+    button.addEventListener("click", () => setTab(button.dataset.gotoTab));
+  });
+  const back = $("backToSaved");
+  if (back) back.addEventListener("click", closeSavedReport);
+  const search = $("savedSearch");
+  if (search) search.addEventListener("input", () => renderSavedReports());
+}
+// ==== APP NAVIGATION END ====
+
 async function loadSavedReports() {
   const stored = await anna.storage.get({ key: STORAGE_KEY });
   let loadedReports = null;
@@ -1416,6 +1518,9 @@ async function loadSavedReports() {
 }
 
 function renderSavedReports() {
+  const count = $("savedCount");
+  if (count) count.textContent = String(savedReports.length);
+
   const container = $("savedReports");
   if (!container) return;
 
@@ -1424,16 +1529,35 @@ function renderSavedReports() {
     return;
   }
 
-  container.innerHTML = savedReports.map((report) =>
-    '<article class="result-card" style="margin:12px 0;">' +
-      '<strong>' + escapeHtml(report.title || "Document review") + '</strong>' +
-      '<p class="note">Saved: ' + escapeHtml(report.savedAt || "Date unavailable") + '</p>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">' +
+  const typeLabel = (report) =>
+    report.data && report.data.analysis_mode === "general"
+      ? "General summary"
+      : "Contract risk analysis";
+  const query = safeText($("savedSearch")?.value).trim().toLowerCase();
+  const visible = savedReports.filter((report) =>
+    !query || (safeText(report.title) + " " + typeLabel(report) + " " +
+      safeText(report.data?.summary)).toLowerCase().includes(query)
+  );
+
+  if (!visible.length) {
+    container.innerHTML = '<p class="note">No saved reports match your search.</p>';
+    return;
+  }
+
+  container.innerHTML = visible.map((report) => {
+    const summary = safeText(report.data?.summary).trim();
+    const snippet = summary.length > 150 ? summary.slice(0, 147) + "\u2026" : summary;
+    return '<article class="result-card saved-item">' +
+      '<span class="tag">' + escapeHtml(typeLabel(report)) + '</span>' +
+      '<h3 style="margin:10px 0 2px">' + escapeHtml(report.title || "Document review") + '</h3>' +
+      '<p class="note" style="margin:0">Saved: ' + escapeHtml(report.savedAt || "Date unavailable") + '</p>' +
+      (snippet ? '<p class="snippet">' + escapeHtml(snippet) + '</p>' : "") +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">' +
         '<button class="btn secondary" type="button" data-report-action="view" data-report-id="' + escapeHtml(report.id) + '">View report</button>' +
         '<button class="btn secondary" type="button" data-report-action="delete" data-report-id="' + escapeHtml(report.id) + '">Delete</button>' +
       '</div>' +
-    '</article>'
-  ).join("");
+    '</article>';
+  }).join("");
 }
 
 function stableReportKey(value) {
@@ -1479,6 +1603,7 @@ async function saveCurrentReport() {
     const reportKey = stableReportKey(reportData);
 
     const existingIndex = savedReports.findIndex((item) =>
+      (savedView && currentAnalysis === savedView.data && String(item.id) === savedView.id) ||
       (currentDocumentFingerprint &&
        item.documentFingerprint === currentDocumentFingerprint) ||
       (!item.documentFingerprint &&
@@ -1495,6 +1620,7 @@ async function saveCurrentReport() {
       await anna.storage.set({ key: STORAGE_KEY, value: savedReports });
       renderSavedReports();
       if (button) button.textContent = "Report updated";
+      flashSavedTab();
       setStatus("Saved report updated with your decisions, comments and revisions." + sourceNote);
       return;
     }
@@ -1511,7 +1637,8 @@ async function saveCurrentReport() {
     await anna.storage.set({ key: STORAGE_KEY, value: savedReports });
     renderSavedReports();
     if (button) button.textContent = "Report saved";
-    setStatus("Report saved. It should remain available when you reopen the app." + sourceNote);
+    flashSavedTab();
+    setStatus("Report saved. Find it any time under Saved reports." + sourceNote);
   } catch (error) {
     console.error("Could not save report:", error);
     setStatus("Could not save report: " + safeText(error?.message || error), true);
@@ -1785,6 +1912,13 @@ function renderAnalysis(data) {
 
 function setStatus(message, isError = false) {
   const status = $("status");
+  ["savedStatus", "detailStatus"].forEach((id) => {
+    const mirror = $(id);
+    if (mirror) {
+      mirror.textContent = activeTab === "new" ? "" : message;
+      mirror.classList.toggle("error", isError);
+    }
+  });
 
   if (!status) return;
 
@@ -1805,6 +1939,7 @@ async function main() {
   }
 
   initReviewInteractions();
+  initNavigation();
 
   try {
     anna = await AnnaAppRuntime.connect();
@@ -1831,8 +1966,6 @@ async function main() {
       if (savedContainer) savedContainer.addEventListener("click", async (event) => {
         const button = event.target.closest("button[data-report-action]");
         if (!button) return;
-        setStatus("Report button clicked: " + (button.dataset.reportAction || "unknown"));
-        console.log("DocuMind report button clicked:", button.dataset.reportAction, button.dataset.reportId);
         const reportId = String(button.dataset.reportId || "");
         const report = savedReports.find((item) => String(item.id) === reportId);
         if (!report) {
@@ -1842,10 +1975,8 @@ async function main() {
         }
         if (button.dataset.reportAction === "view") {
           if (!report.data) { setStatus("This saved entry has no report data.", true); return; }
-          currentDocumentFingerprint = report.documentFingerprint || null;
-          renderAnalysis(JSON.parse(JSON.stringify(report.data)));
+          openSavedReport(report);
           setStatus("Saved report opened. Your decisions and comments are restored.");
-          $("results")?.scrollIntoView({ behavior: "smooth", block: "start" });
         } else if (button.dataset.reportAction === "delete") {
           setStatus("Deleting saved report...");
           const previous = [...savedReports];
@@ -1859,6 +1990,10 @@ async function main() {
           try {
             await anna.storage.set({ key: STORAGE_KEY, value: updated });
             savedReports = updated;
+            if (savedView && savedView.id === reportId) {
+              savedView = null;
+              updateSavedLayout();
+            }
             renderSavedReports();
             setStatus("Saved report deleted.");
           } catch (error) {
@@ -1955,6 +2090,7 @@ async function main() {
     if (uploadInput) uploadInput.value = "";
     if (uploadName) uploadName.textContent = "";
 
+    newSession = null;
     if (results) {
       results.style.display = "none";
     }
@@ -2047,14 +2183,20 @@ async function main() {
         data.source_text = documentText;
         revisionsBusy = (data.risk_findings || []).length > 0;
       }
-      renderAnalysis(data);
-      currentDocumentFingerprint = documentFingerprint;
+      newSession = { data, fingerprint: documentFingerprint };
+      if (activeTab === "new") {
+        renderAnalysis(data);
+        currentDocumentFingerprint = documentFingerprint;
+      }
 
       if (isLegal && revisionsBusy) {
-        setStatus("Analysis complete. Preparing suggested safer wording\u2026");
+        if (activeTab === "new") setStatus("Analysis complete. Preparing suggested safer wording\u2026");
         await prepareRevisions(data);
-      } else {
+      } else if (activeTab === "new") {
         setStatus("Analysis complete. Review the findings below.");
+      }
+      if (activeTab !== "new") {
+        setStatus("Your new analysis is ready. Open the New analysis tab to see it.");
       }
     } catch (error) {
       console.error("Document analysis failed:", error);
